@@ -30,6 +30,7 @@ export async function splitIntoLineImages(
     const minSize = 3
     const cnt = contours.get(i)
     const { points, sside } = getMiniBoxes(cnt)
+    cnt.delete()
     if (sside < minSize) continue
     // TODO sort fast
 
@@ -38,6 +39,7 @@ export async function splitIntoLineImages(
     const boxMap = cv.matFromArray(clipBox.length / 2, 1, cv.CV_32SC2, clipBox)
 
     const resultObj = getMiniBoxes(boxMap)
+    boxMap.delete()
     const box = resultObj.points
     if (resultObj.sside < minSize + 2) {
       continue
@@ -191,16 +193,21 @@ function getRotateCropImage(imageRaw: ImageRawType, points: BoxType): ImageRawTy
     const center = new cv.Point(dst.cols / 2, dst.cols / 2)
     const M = cv.getRotationMatrix2D(center, 90, 1)
     cv.warpAffine(dst, dst_rot, M, dsize_rot, cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar())
+    M.delete()
   }
 
   src.delete()
   srcTri.delete()
   dstTri.delete()
+  M.delete()
   if (dst_rot) {
     dst.delete()
   }
 
-  return cvImshow(dst_rot || dst)
+  const result = dst_rot || dst
+  const image = cvImshow(result)
+  result.delete()
+  return image
 }
 
 function boxPoints(center: { x: number; y: number }, size: { width: number; height: number }, angle: number) {
@@ -294,5 +301,6 @@ function cvImread(image: ImageRawType) {
 }
 
 function cvImshow(mat: cv.Mat): ImageRawType {
-  return new ImageRaw({ data: mat.data, width: mat.cols, height: mat.rows })
+  // Copy out of the wasm heap, so the caller can delete the Mat
+  return new ImageRaw({ data: new Uint8Array(mat.data), width: mat.cols, height: mat.rows })
 }
